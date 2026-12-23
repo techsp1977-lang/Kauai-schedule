@@ -115,6 +115,26 @@ main{padding:16px max(var(--margin),env(safe-area-inset-left)) calc(48px + env(s
 .cp{display:block;width:100%;border-radius:6px;padding:5px 4px;font-weight:600;font-size:13px;color:#1a1a2e;line-height:1.2;}
 .cc{background:var(--closed-bg)!important;color:var(--closed)!important;}
 
+/* ---- year report (Report button) ---- */
+#rpt{position:fixed;inset:0;z-index:1000;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;}
+#rpt[hidden]{display:none;}
+.rpt-in{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) max(var(--margin),env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom));}
+.rpt-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;}
+.rpt-hd h2{font-size:28px;font-weight:700;margin:0;}
+.rpt-sub{font-size:13px;color:var(--label2);margin:0 0 14px;line-height:1.4;}
+.rpt-yrs{margin-bottom:14px;}
+.rpt-yrs .yb.active{background:var(--thumb);border-radius:7px;box-shadow:0 3px 8px rgb(0 0 0/.12),0 1px 1px rgb(0 0 0/.04);}
+.rpt-tw{background:var(--card);border-radius:var(--r-card);overflow:hidden;}
+.rpt-t{width:100%;border-collapse:collapse;font-size:15px;}
+.rpt-t th{font-size:12px;font-weight:600;color:var(--label2);text-transform:uppercase;letter-spacing:.02em;text-align:left;padding:10px 14px;border-bottom:.5px solid var(--sep);}
+.rpt-t td{padding:10px 14px;border-bottom:.5px solid var(--sep);color:var(--label);}
+.rpt-t .n{text-align:right;font-variant-numeric:tabular-nums;}
+.rpt-t tfoot td{font-weight:700;border-bottom:none;}
+.rpt-acts{display:flex;gap:8px;margin:14px 0;}
+.rpt-notes{font-size:13px;color:var(--label2);line-height:1.45;margin-top:16px;}
+.rpt-notes ul{margin:6px 0 0;padding-left:18px;}
+@media print{body>*:not(#rpt){display:none!important;}#rpt{position:static;}.rpt-hd button,.rpt-acts,.rpt-yrs{display:none!important;}}
+
 @media(max-width:767px){
 header{flex-wrap:wrap;row-gap:8px;}
 .lm{display:none;}
@@ -168,7 +188,7 @@ header{flex-wrap:wrap;row-gap:8px;}
 <div id="app">
 <div class="topbar"><header>
 <div class="hl"><div class="lm">K</div><div class="lt">Kauai Urgent Care<span class="ls">Provider Schedule</span></div></div>
-<div class="hr"><div class="yt" id="yTog" role="tablist" aria-label="Year"></div><div class="hb"><button class="btn-t" type="button" onclick="gToday()">Today</button><button class="btn-lo" type="button" onclick="doLogout()">Sign Out</button></div></div>
+<div class="hr"><div class="yt" id="yTog" role="tablist" aria-label="Year"></div><div class="hb"><button class="btn-t" type="button" onclick="gToday()">Today</button><button class="btn-lo" type="button" onclick="openReport()">Report</button><button class="btn-lo" type="button" onclick="doLogout()">Sign Out</button></div></div>
 </header>
 <nav class="mn" aria-label="Month"><div class="mt" id="mTabs"></div></nav></div>
 <main>
@@ -183,6 +203,10 @@ header{flex-wrap:wrap;row-gap:8px;}
 </div>
 <div id="cal"></div>
 </main></div>
+<div id="rpt" role="dialog" aria-modal="true" aria-labelledby="rptTitle" hidden><div class="rpt-in">
+<div class="rpt-hd"><h2 id="rptTitle">Year Report</h2><button class="btn-lo" type="button" onclick="closeReport()">Done</button></div>
+<div id="rptBody"></div>
+</div></div>
 <script>var PWD_HASH='d98ddeb0ee0ae362ee3565c6214b212dc78fe590b92af4dc383b11922035a574';
 var SESSION_KEY='kuc_auth';
 async function hashPwd(str){
@@ -328,7 +352,7 @@ var MID_PROVIDERS=[['PROCTOR','#F39C12'],['GRETCHEN','#C0D84A'],['TED','#22BEB6'
 var LIGHT_PROVIDERS=[['GREG','#FCD3BC'],['MORRIS','#CFE6C2'],['LOMBARDI','#EBC3EC'],['BRYANT','#F9C4D2']];
 var PALETTE=['#FFBEC9','#FFC4AA','#E5D09D','#BFDAA8','#98E0C7','#85E0EB','#9BD9FF','#CACEFF','#F4C3EC','#DAD7D2'];
 var NOT_PROVIDERS={DERM:1,XRAY:1,HOLD:1,END:1,HOME:1,APARTMENT:1,CLOSED:1,OTHER:1,COVERAGE:1};
-var ALIASES={HAAS:'SABRINA',PROC:'PROCTOR',SUGARMAN:'SUGERMAN',JEPPESON:'JEPPESEN'};
+var ALIASES={HAAS:'SABRINA',KOY:'LOMBARDI',BRAD:'MORRIS',JESSE:'ELLSWORTH',ELLESWORTH:'ELLSWORTH',PROC:'PROCTOR',SUGARMAN:'SUGERMAN',JEPPESON:'JEPPESEN'};
 var PCOLOR={};
 function baseName(s){
   s=s.replace(/\(.*?\)/g,' ').replace(/\*/g,'').trim();
@@ -435,6 +459,88 @@ function gToday(){
   var mn=now.toLocaleString('default',{month:'long'});
   var idx=-1;ALL_YEARS[yr].forEach(function(m,i){if(mName(m.name)===mn)idx=i;});
   if(idx>=0)sMonth(idx);
+}
+/* ---------- Year report (Report button) ----------
+   Counts every name in the clinic "shift" rows (derm and lodging rows are not counted).
+   Hours per shift come from SHIFT_HOURS, matched on the start of the row label, by weekday.
+   Times written next to a name, like "Crouch (7-1)", replace the row's hours.
+   "End by 4pm" in a column cuts the 3-7 shift to 1 hour. Closed days count nothing.
+   One person's total for a day is capped at 12 h Mon-Fri and 8 h Sat/Sun.
+   DAY_HOURS sets a person's total for one day by hand (Spencer's decisions). */
+var SHIFT_HOURS=[
+  [/^\(M7-10\)/,{Mon:3,Tue:8,Wed:8,Thu:8,Fri:8,Sat:4,Sun:4}],
+  [/^\(M 10-3\)/,{Mon:5,Tue:4,Wed:4,Thu:4,Fri:4,Sat:4,Sun:4},'late'],
+  [/^\(Mon-Tues 1-7\)/,{Mon:6,Tue:6}],
+  [/^\(Mon 1-7, Tues 3-7\)/,{Mon:6,Tue:4}]
+];
+var DAY_HOURS={'2026|May 7|PROCTOR':12,'2026|November 29|BRYANT':8,'2026|December 20|DUMAS':8};
+var RPT_YEAR=null,RPT_ROWS=[];
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function pTitle(n){var k=KEY_PROVIDERS.filter(function(x){return x[0]===n;})[0];if(k)return k[1];var t=n.charAt(0)+n.slice(1).toLowerCase();return t.replace(/^Mc(.)/,function(_,c){return 'Mc'+c.toUpperCase();});}
+function spanHrs(a,b){
+  function t(x){x=x.toLowerCase().replace(/[ap]m?$/,'');var p=x.split(':');return +p[0]+(+(p[1]||0))/60;}
+  var s=t(a),e=t(b);if(s<7){s+=12;if(e<s)e+=12;}if(e<=s)e+=12;return e-s;
+}
+function yearReport(year){
+  var day={},shifts={},notes=[];
+  ALL_YEARS[year].forEach(function(m){var mn=mName(m.name);
+    m.weeks.forEach(function(w){var h=w.headers;
+      w.rows.forEach(function(r){if(r.type!=='shift')return;
+        var rule=SHIFT_HOURS.filter(function(x){return x[0].test(r.label);})[0];
+        h.forEach(function(hd,ci){
+          if(!/^\d+-\w{3}$/.test(hd||''))return;
+          var v=((r.cells[ci]||{}).value||'').trim();
+          if(!v||v===r.label||v.charAt(0)==='(')return;
+          var names=pNames(v);if(!names.length)return;
+          var dn=hd.split('-'),dow=dn[1],date=mn+' '+dn[0];
+          var tm=v.match(/(\d{1,2}(?::\d\d)?)\s*-\s*(\d{1,2}(?::\d\d)?\s*[ap]?)/i),x;
+          if(tm)x=spanHrs(tm[1],tm[2]);
+          else if(!rule){x=0;notes.push(date+': '+names.map(pTitle).join(', ')+' on “'+r.label+'” (no hours set for this row)');}
+          else{x=rule[1][dow];
+            if(rule[2]==='late'&&w.rows.some(function(o){return /^end by 4/i.test(((o.cells[ci]||{}).value||'').trim());}))x=1;
+            if(x==null){x=0;notes.push(date+' ('+dow+'): '+names.map(pTitle).join(', ')+' on “'+r.label+'”, which has no '+dow+' hours');}}
+          names.forEach(function(n){var k=date+'|'+n;day[k]=(day[k]||0)+x;shifts[n]=(shifts[n]||0)+1;});
+        });});});});
+  var hours={};
+  Object.keys(day).forEach(function(k){var p=k.split('|'),n=p[1],x=day[k];
+    var dow=new Date(p[0]+', '+year).getDay(),cap=(dow===0||dow===6)?8:12;
+    var o=DAY_HOURS[year+'|'+k];if(o!=null)x=o;else if(x>cap)x=cap;
+    hours[n]=(hours[n]||0)+x;});
+  notes=notes.filter(function(t){return !Object.keys(DAY_HOURS).some(function(k){var p=k.split('|');return p[0]===year&&t.indexOf(p[1]+' ')===0&&t.indexOf(pTitle(p[2]))>0;});});
+  var rows=Object.keys(hours).map(function(n){return [pTitle(n),shifts[n],hours[n]];})
+    .sort(function(a,b){return b[2]-a[2]||a[0].localeCompare(b[0]);});
+  return {rows:rows,notes:notes};
+}
+function fmtH(x){return (Math.round(x*10)/10).toLocaleString();}
+function renderReport(year){
+  RPT_YEAR=year;var r=yearReport(year);RPT_ROWS=r.rows;
+  var tot=r.rows.reduce(function(a,x){return a+x[2];},0);
+  var now=new Date(),thru=String(now.getFullYear())===year?' Days later this year are included as scheduled.':'';
+  var t='<div class="yt rpt-yrs">'+YEARS.map(function(y){return '<button type="button" class="yb'+(y===year?' active':'')+'" onclick="renderReport(\''+y+'\')">'+y+'</button>';}).join('')+'</div>';
+  t+='<p class="rpt-sub">Clinic hours for each provider in '+year+', from the shifts their name is on. Derm is not counted. Up to 12 hours a day Mon–Fri and 8 on Sat/Sun.'+thru+'</p>';
+  if(!r.rows.length)t+='<p class="rpt-sub">No shifts found for '+year+'.</p>';
+  else{
+    t+='<div class="rpt-tw"><table class="rpt-t"><thead><tr><th>Provider</th><th class="n">Shifts</th><th class="n">Hours</th></tr></thead><tbody>';
+    t+=r.rows.map(function(x){return '<tr><td>'+esc(x[0])+'</td><td class="n">'+x[1]+'</td><td class="n">'+fmtH(x[2])+'</td></tr>';}).join('');
+    t+='</tbody><tfoot><tr><td>Total</td><td class="n">'+r.rows.reduce(function(a,x){return a+x[1];},0)+'</td><td class="n">'+fmtH(tot)+'</td></tr></tfoot></table></div>';
+    t+='<div class="rpt-acts"><button class="btn-t" type="button" onclick="reportCSV()">Download CSV</button><button class="btn-lo" type="button" onclick="window.print()">Print</button></div>';
+  }
+  if(r.notes.length)t+='<div class="rpt-notes">Counted as 0 hours (the row doesn’t run that day). Tell Spencer if these need hours:<ul>'+r.notes.map(function(n){return '<li>'+esc(n)+'</li>';}).join('')+'</ul></div>';
+  document.getElementById('rptTitle').textContent=year+' Year Report';
+  document.getElementById('rptBody').innerHTML=t;
+}
+function openReport(){
+  var a=document.querySelector('.yb.active');var y=a?a.getAttribute('data-year'):String(new Date().getFullYear());
+  if(!ALL_YEARS[y])y=YEARS[0];
+  renderReport(y);var el=document.getElementById('rpt');el.hidden=false;el.scrollTop=0;document.body.style.overflow='hidden';
+}
+function closeReport(){document.getElementById('rpt').hidden=true;document.body.style.overflow='';}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!document.getElementById('rpt').hidden)closeReport();});
+function reportCSV(){
+  var lines=[['Provider','Shifts','Hours']].concat(RPT_ROWS.map(function(x){return [x[0],x[1],Math.round(x[2]*10)/10];}));
+  var csv=lines.map(function(l){return l.map(function(c){c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(',');}).join('\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='Kauai provider hours '+RPT_YEAR+'.csv';
+  document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
 }
 function init(){
   if(!DATA_READY){WANT_INIT=true;return;}
