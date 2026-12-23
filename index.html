@@ -466,12 +466,17 @@ function gToday(){
    Times written next to a name, like "Crouch (7-1)", replace the row's hours.
    "End by 4pm" in a column cuts the 3-7 shift to 1 hour. Closed days count nothing.
    One person's total for a day is capped at 12 h Mon-Fri and 8 h Sat/Sun.
-   DAY_HOURS sets a person's total for one day by hand (Spencer's decisions). */
+   DAY_HOURS sets a person's total for one day by hand (Spencer's decisions).
+   Two names in one cell ("Ted /Mileka") each get the full hours of that shift. */
 var SHIFT_HOURS=[
   [/^\(M7-10\)/,{Mon:3,Tue:8,Wed:8,Thu:8,Fri:8,Sat:4,Sun:4}],
   [/^\(M 10-3\)/,{Mon:5,Tue:4,Wed:4,Thu:4,Fri:4,Sat:4,Sun:4},'late'],
   [/^\(Mon-Tues 1-7\)/,{Mon:6,Tue:6}],
-  [/^\(Mon 1-7, Tues 3-7\)/,{Mon:6,Tue:4}]
+  [/^\(Mon 1-7, Tues 3-7\)/,{Mon:6,Tue:4}],
+  // 2027 layout (Spencer, Dec 2026): Mon-Fri 7a-3p and 3p-7p, an extra 8a-noon on some weekdays; Sat-Sun 8a-noon and noon-4p
+  [/^\(M-Fri 7-3\)/,{Mon:8,Tue:8,Wed:8,Thu:8,Fri:8,Sat:4,Sun:4}],
+  [/^\(M-Fri 3-7\)/,{Mon:4,Tue:4,Wed:4,Thu:4,Fri:4,Sat:4,Sun:4},'late'],
+  [/^\(M 8a-noon\)/,{Mon:4,Tue:4,Wed:4,Thu:4,Fri:4}]
 ];
 var DAY_HOURS={'2026|May 7|PROCTOR':12,'2026|November 29|BRYANT':8,'2026|December 20|DUMAS':8};
 var RPT_YEAR=null,RPT_ROWS=[];
